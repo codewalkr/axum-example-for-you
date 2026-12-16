@@ -15,9 +15,9 @@ use std::time::Instant;
 use axum::{
     Router,
     extract::{DefaultBodyLimit, Request},
-    http::{HeaderName, HeaderValue, Method, header},
+    http::{HeaderName, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Response},
 };
 use tower_http::{
     cors::CorsLayer,
@@ -72,6 +72,7 @@ pub fn app(state: AppState) -> Router {
         .layer(middleware::from_fn_with_state(state.clone(), web::not_found_page))
         // route_layer: only for requests that match a route, so MatchedPath is known
         .route_layer(middleware::from_fn(metrics::track_metrics))
+        .layer(middleware::from_fn(check_request_origin))
         .layer(middleware::from_fn(add_process_time_header))
         .layer(cors())
         // Log every request, and its response, at INFO: an access log
@@ -93,6 +94,30 @@ async fn add_process_time_header(request: Request, next: Next) -> Response {
         HeaderValue::from_str(&elapsed).unwrap(),
     );
     response
+}
+
+/// CSRF defence in depth: refuse state-changing requests sent from another website.
+/// Browsers say where a request comes from, in `Origin` and `Sec-Fetch-Site`.
+/// Requests without them (curl, or other programs) are let through.
+async fn check_request_origin(request: Request, next: Next) -> Response {
+    let unsafe_method = matches!(
+        *request.method(),
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    );
+    if unsafe_method {
+        let headers = request.headers();
+        let cross_site = headers.get("sec-fetch-site").is_some_and(|v| v == "cross-site");
+        let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+        let origin_host = headers
+            .get(header::ORIGIN)
+            .and_then(|v| v.to_str().ok())
+            .map(|origin| origin.split_once("://").map_or(origin, |(_, rest)| rest));
+        let wrong_origin = origin_host.is_some() && origin_host != host;
+        if cross_site || wrong_origin {
+            return (StatusCode::FORBIDDEN, "Cross-site request refused").into_response();
+        }
+    }
+    next.run(request).await
 }
 
 /// Which other websites may call the APIs from a browser.

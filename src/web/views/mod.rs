@@ -5,6 +5,7 @@ pub mod contact;
 pub mod home;
 pub mod member;
 pub mod profile;
+pub mod seo;
 
 use axum::Router;
 
@@ -19,4 +20,5 @@ pub fn router() -> Router<AppState> {
         .merge(admin::router())
         .merge(profile::router())
         .merge(member::router())
+        .merge(seo::router())
 }
