@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::{
     auth::{authenticate_user, create_access_token, hash_password},
-    db::user::{User, UserIn},
+    db::user::{User, UserIn, UserProfileIn},
     error::{AppError, AppResult, ValidJson},
     state::AppState,
 };
@@ -19,6 +19,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(create_user_api))
         .routes(routes!(get_user_by_id_api))
+        .routes(routes!(update_user_profile_api))
         .routes(routes!(login_for_token_api))
 }
 
@@ -76,4 +77,18 @@ async fn login_for_token_api(State(state): State<AppState>, Form(form): Form<Log
         access_token: create_access_token(user.id, &state.settings),
         token_type: "bearer".into(),
     }))
+}
+
+/// Update a user's name and profile image.
+#[utoipa::path(put, path = "/auth/user/{id}/profile", tag = "auth_apis", request_body = UserProfileIn,
+    responses((status = 200, body = User), (status = 404, description = "Not found")))]
+async fn update_user_profile_api(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    ValidJson(data): ValidJson<UserProfileIn>,
+) -> AppResult<Json<User>> {
+    let user = User::update_profile(&state.db, id, &data)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("No user found with id {id}.")))?;
+    Ok(Json(user))
 }

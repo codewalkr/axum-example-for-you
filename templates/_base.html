@@ -53,6 +53,9 @@
                         <a href="/blog/create">Create</a>
                     </li>
                     {% endif %}
+                    <li{% if page == 'profile' %} class="active"{% endif %}>
+                        <a href="/profile">Profile</a>
+                    </li>
                     {% if user.is_superuser %}
                     <li>
                         <a href="/admin">Admin</a>

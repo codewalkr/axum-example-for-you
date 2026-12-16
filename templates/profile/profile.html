@@ -1,0 +1,89 @@
+{% extends "admin/_base.html" %}
+
+{% block content %}
+<h2>Your Profile</h2>
+<hr>
+
+{% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
+{% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+
+<div class="row">
+    <div class="col-md-6">
+        <h4>Your details</h4>
+        <p>
+            <img src="{{ user.profile_image }}" alt="Profile image" width="64" height="64" class="img-circle">
+            <strong>{{ user.first_name }} {{ user.last_name }}</strong><br>
+            {{ user.email }}
+        </p>
+        <form action="/profile" enctype="multipart/form-data" method="post">
+            <div class="form-group">
+                <label for="first_name">First name</label>
+                <input type="text" class="form-control" id="first_name" name="first_name"
+                       value="{{ user.first_name }}" autocomplete="given-name" required>
+            </div>
+            <div class="form-group">
+                <label for="last_name">Last name</label>
+                <input type="text" class="form-control" id="last_name" name="last_name"
+                       value="{{ user.last_name }}" autocomplete="family-name" required>
+            </div>
+            <div class="form-group">
+                <label for="profile_image">Profile image (optional, cropped to a square)</label>
+                <input type="file" class="form-control" id="profile_image" name="profile_image"
+                       accept="image/png, image/jpeg, image/webp">
+            </div>
+            <button type="submit" class="btn btn-primary">Update details</button>
+        </form>
+    </div>
+
+    <div class="col-md-6">
+        <h4>Change password</h4>
+        <form action="/profile/password" method="post">
+            <div class="form-group">
+                <label for="current_password">Current password</label>
+                <input type="password" class="form-control" id="current_password" name="current_password"
+                       autocomplete="current-password" required>
+            </div>
+            <div class="form-group">
+                <label for="new_password">New password</label>
+                <input type="password" class="form-control" id="new_password" name="new_password"
+                       minlength="8" autocomplete="new-password" required>
+            </div>
+            <button type="submit" class="btn btn-primary">Change password</button>
+        </form>
+    </div>
+</div>
+
+<hr>
+<h4>Your blog posts</h4>
+<table class="table table-striped">
+    <thead><tr><th>Title</th><th>Date</th><th>Published</th></tr></thead>
+    <tbody>
+    {% for post in posts %}
+    <tr>
+        <td><a href="/blog/{{ post.id }}">{{ post.title }}</a></td>
+        <td>{{ post.created_date|date("%d %b %Y") }}</td>
+        <td>{{ 'Yes' if post.published else 'No' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="3">You haven't written any blog posts.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h4>Your comments</h4>
+<table class="table table-striped">
+    <thead><tr><th>Comment</th><th>On</th><th>Date</th><th>Approved</th></tr></thead>
+    <tbody>
+    {% for comment in comments %}
+    <tr>
+        <td>{{ comment.comment }}</td>
+        <td><a href="/blog/{{ comment.blogpost_id }}">{{ comment.blogpost_title }}</a></td>
+        <td>{{ comment.created_date|date("%d %b %Y") }}</td>
+        <td>{{ 'Yes' if comment.approved else 'Not yet' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4">You haven't left any comments.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

@@ -15,7 +15,7 @@ async fn a_new_post_records_its_author() {
     let id = create_post(&client).await;
     let post = BlogPost::find(client.db(), id).await.unwrap().unwrap();
     assert_eq!(post.blogpost_author_id, Some(author.id));
-    assert!(client.get(&format!("/blog/{id}")).await.text.contains("by Test User"));
+    assert!(client.get(&format!("/blog/{id}")).await.text.contains("Test User"));
 }
 
 #[tokio::test]

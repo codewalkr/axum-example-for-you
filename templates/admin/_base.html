@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Site Admin · ExampleForYou</title>
+    <title>{% if page == 'profile' %}Your Profile{% else %}Site Admin{% endif %} · ExampleForYou</title>
     <link href="/static/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link href="/static/vendor/font-awesome/css/font-awesome.min.css" rel="stylesheet">
     <link href="/static/css/admin.css" rel="stylesheet">
@@ -11,7 +11,7 @@
 <body>
 
 <div class="admin-topbar">
-    <a class="brand" href="/admin">ExampleForYou Admin</a>
+    <a class="brand" href="/">ExampleForYou</a>
     <span class="pull-right">
         {{ user.first_name }} {{ user.last_name }}
         <a href="/">Website</a>
@@ -21,10 +21,13 @@
 
 <div class="admin-layout">
     <nav class="admin-sidebar">
+        <a href="/profile" {% if page == 'profile' %}class="active"{% endif %}><i class="fa fa-user fa-fw"></i> Profile</a>
+        {% if user.is_superuser %}
         <a href="/admin" {% if page == 'admin' %}class="active"{% endif %}><i class="fa fa-dashboard fa-fw"></i> Dashboard</a>
         <a href="/admin/users" {% if page == 'users' %}class="active"{% endif %}><i class="fa fa-users fa-fw"></i> Users</a>
         <a href="/admin/comments" {% if page == 'comments' %}class="active"{% endif %}><i class="fa fa-comments fa-fw"></i> Comments</a>
         <a href="/admin/blogposts" {% if page == 'blogposts' %}class="active"{% endif %}><i class="fa fa-file-text fa-fw"></i> Blog Posts</a>
+        {% endif %}
     </nav>
     <main class="admin-content">
         {% block content %}

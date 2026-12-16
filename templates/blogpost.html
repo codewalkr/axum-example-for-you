@@ -11,7 +11,8 @@
                      <h1>{{ post.title }}</h1>
                      <h2 class="subheading">{{ post.teaser }}</h2>
                      <span class="meta">Posted on {{ post.created_date|date }}{% if author %}
-                         by {{ author.first_name }} {{ author.last_name }}{% endif %}</span>
+                         by <img src="{{ author.profile_image }}" alt="" width="32" height="32" class="img-circle">
+                         {{ author.first_name }} {{ author.last_name }}{% endif %}</span>
                      {% if blogpost_owner %}
                      <br>
                      <a href="/blog/update/{{ post.id }}" class="btn btn-default">Edit</a>
@@ -39,7 +40,7 @@
                  {% for comment in comments %}
                  <article>
                      <p><i>{{ comment.comment }}</i></p>
-                     <h6>Commented on {{ comment.created_date|date }}{% if comment.author_first_name %}
+                     <h6>{% if comment.author_profile_image %}<img src="{{ comment.author_profile_image }}" alt="" width="32" height="32" class="img-circle"> {% endif %}Commented on {{ comment.created_date|date }}{% if comment.author_first_name %}
                          by {{ comment.author_first_name }} {{ comment.author_last_name }}{% endif %}</h6>
                      {% if user and comment.comment_author_id == user.id %}
                      <form action="/blog/{{ post.id }}/comment/{{ comment.id }}/delete" method="post"

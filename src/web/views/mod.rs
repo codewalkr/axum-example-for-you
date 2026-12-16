@@ -3,6 +3,7 @@ pub mod auth;
 pub mod blog;
 pub mod contact;
 pub mod home;
+pub mod profile;
 
 use axum::Router;
 
@@ -15,4 +16,5 @@ pub fn router() -> Router<AppState> {
         .merge(contact::router())
         .merge(auth::router())
         .merge(admin::router())
+        .merge(profile::router())
 }

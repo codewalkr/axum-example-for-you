@@ -55,6 +55,7 @@ pub struct Comment {
     pub comment_author_id: Option<Uuid>,
     pub author_first_name: Option<String>,
     pub author_last_name: Option<String>,
+    pub author_profile_image: Option<String>,
 }
 
 // The queries. The APIs use these, and so do the web pages from the next chapter.
@@ -83,6 +84,14 @@ impl BlogPost {
     pub async fn list_published(db: &SqlitePool, limit: Option<i64>) -> sqlx::Result<Vec<BlogPost>> {
         sqlx::query_as("SELECT * FROM blogpost WHERE published = TRUE ORDER BY created_date DESC LIMIT $1")
             .bind(limit.unwrap_or(-1))
+            .fetch_all(db)
+            .await
+    }
+
+    /// Every post by this author, published or not, newest first.
+    pub async fn list_by_author(db: &SqlitePool, author_id: Uuid) -> sqlx::Result<Vec<BlogPost>> {
+        sqlx::query_as("SELECT * FROM blogpost WHERE blogpost_author_id = $1 ORDER BY created_date DESC")
+            .bind(author_id)
             .fetch_all(db)
             .await
     }
@@ -126,7 +135,8 @@ impl BlogPost {
 /// into it by mistake), so this is a macro, joined to the rest of each query by `concat!`.
 macro_rules! comment_select {
     () => {
-        "SELECT comment.*, user.first_name AS author_first_name, user.last_name AS author_last_name
+        "SELECT comment.*, user.first_name AS author_first_name, user.last_name AS author_last_name,
+                user.profile_image AS author_profile_image
          FROM comment LEFT JOIN user ON user.id = comment.comment_author_id "
     };
 }

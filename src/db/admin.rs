@@ -106,6 +106,21 @@ pub async fn all_comments(db: &SqlitePool) -> sqlx::Result<Vec<AdminComment>> {
     .await
 }
 
+/// One user's comments, newest first, for their profile page.
+pub async fn comments_by_author(db: &SqlitePool, author_id: Uuid) -> sqlx::Result<Vec<AdminComment>> {
+    sqlx::query_as(
+        "SELECT comment.id, comment.comment, comment.approved, comment.created_date, comment.blogpost_id,
+                blogpost.title AS blogpost_title, NULL AS author_email
+         FROM comment
+         JOIN blogpost ON blogpost.id = comment.blogpost_id
+         WHERE comment.comment_author_id = $1
+         ORDER BY comment.created_date DESC",
+    )
+    .bind(author_id)
+    .fetch_all(db)
+    .await
+}
+
 /// Approve or unapprove a comment. Returns false if there was no such comment.
 pub async fn set_comment_approved(db: &SqlitePool, id: Uuid, approved: bool) -> sqlx::Result<bool> {
     let result = sqlx::query("UPDATE comment SET approved = $1 WHERE id = $2")

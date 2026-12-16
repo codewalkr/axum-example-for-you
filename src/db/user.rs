@@ -42,6 +42,16 @@ fn yes() -> bool {
     true
 }
 
+/// What users can change about themselves.
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct UserProfileIn {
+    #[validate(length(min = 1, max = 100))]
+    pub first_name: String,
+    #[validate(length(min = 1, max = 100))]
+    pub last_name: String,
+    pub profile_image: String,
+}
+
 /// A user as stored in the database. The password hash is never sent out.
 #[derive(Debug, Clone, Serialize, FromRow, ToSchema)]
 pub struct User {
@@ -95,6 +105,16 @@ impl User {
     pub async fn find_by_username(db: &SqlitePool, username: &str) -> sqlx::Result<Option<User>> {
         sqlx::query_as("SELECT * FROM user WHERE username = $1")
             .bind(username.trim().to_lowercase())
+            .fetch_optional(db)
+            .await
+    }
+
+    pub async fn update_profile(db: &SqlitePool, id: Uuid, profile: &UserProfileIn) -> sqlx::Result<Option<User>> {
+        sqlx::query_as("UPDATE user SET first_name = $1, last_name = $2, profile_image = $3 WHERE id = $4 RETURNING *")
+            .bind(&profile.first_name)
+            .bind(&profile.last_name)
+            .bind(&profile.profile_image)
+            .bind(id)
             .fetch_optional(db)
             .await
     }
