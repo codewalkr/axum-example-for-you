@@ -1,4 +1,4 @@
-use std::net::SocketAddr;
+use std::{io::IsTerminal, net::SocketAddr};
 
 use axum_server::tls_rustls::RustlsConfig;
 use example_for_you::{app, config::Settings, db, state::AppState};
@@ -23,15 +23,43 @@ async fn main() {
             .await
             .expect("could not read the TLS certificate or key");
         tracing::info!("listening on https://{addr}");
+        let handle = axum_server::Handle::new();
+        let shutdown = handle.clone();
+        tokio::spawn(async move {
+            shutdown_signal().await;
+            shutdown.graceful_shutdown(Some(std::time::Duration::from_secs(10)));
+        });
         axum_server::bind_rustls(addr, tls)
+            .handle(handle)
             .serve(app.into_make_service())
             .await
             .unwrap();
     } else {
         let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
         tracing::info!("listening on http://{addr}");
-        axum::serve(listener, app).await.unwrap();
+        axum::serve(listener, app)
+            .with_graceful_shutdown(shutdown_signal())
+            .await
+            .unwrap();
     }
+    tracing::info!("stopped");
+}
+
+/// Wait for Ctrl+C, or SIGTERM: what Podman and OpenShift send to stop a container.
+/// Then the server stops taking new requests, and finishes the ones in progress.
+async fn shutdown_signal() {
+    let ctrl_c = async { tokio::signal::ctrl_c().await.unwrap() };
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .unwrap()
+            .recv()
+            .await;
+    };
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+    tracing::info!("shutting down");
 }
 
 /// Log to the console and, if `log_dir` is set, to a file there (as JSON) that starts
@@ -42,7 +70,9 @@ async fn main() {
 /// log lines still waiting when it's dropped.
 fn init_logging(settings: &Settings) -> Option<tracing_appender::non_blocking::WorkerGuard> {
     let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    let console = tracing_subscriber::fmt::layer().with_filter(filter());
+    // Colours only in a terminal: not in a container's log, for example
+    let colour = std::io::stdout().is_terminal();
+    let console = tracing_subscriber::fmt::layer().with_ansi(colour).with_filter(filter());
 
     let (file, guard) = if settings.log_dir.is_empty() {
         (None, None)

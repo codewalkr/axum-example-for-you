@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: example-for-you
+  labels:
+    app: example-for-you
+spec:
+  selector:
+    app: example-for-you
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

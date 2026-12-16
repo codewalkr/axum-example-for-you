@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: example-for-you-config
+  labels:
+    app: example-for-you
+data:
+  CONF_MAIN_DOMAIN: "https://example-for-you-example-for-you.apps-crc.testing"
+  CONF_ENABLE_APIS: "false"
+  CONF_MAIL_DEV_MODE: "true"
+  CONF_MAIL_SERVER: "smtp.example.com"
+  CONF_MAIL_PORT: "587"
+  CONF_MAIL_FROM: "noreply@exampleforyou.net"
+  CONF_MAIL_CONTACT_TO: "hello@exampleforyou.net"

@@ -11,3 +11,4 @@ mnt/
 .idea/
 .vscode/
 *.swp
+openshift/secrets.env

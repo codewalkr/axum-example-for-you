@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: example-for-you
+  labels:
+    app: example-for-you
+spec:
+  # SQLite and the uploads live on a ReadWriteOnce volume, so run one copy,
+  # and stop the old pod before starting a new one
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: example-for-you
+  template:
+    metadata:
+      labels:
+        app: example-for-you
+    spec:
+      containers:
+        - name: example-for-you
+          image: image-registry.openshift-image-registry.svc:5000/example-for-you/example-for-you:1.0.0
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: example-for-you-config
+            - secretRef:
+                name: example-for-you-secrets
+          volumeMounts:
+            - name: data
+              mountPath: /app/mnt
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: example-for-you-data
