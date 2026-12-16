@@ -1,0 +1,1 @@
+ALTER TABLE blogpost ADD COLUMN teaser TEXT NOT NULL DEFAULT '';

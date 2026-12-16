@@ -1,5 +1,7 @@
 pub mod api;
 pub mod config;
+pub mod db;
+pub mod state;
 
 use std::time::Instant;
 
@@ -15,16 +17,16 @@ use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
 
-use config::Settings;
+use state::AppState;
 
 #[derive(OpenApi)]
 #[openapi(info(title = "ExampleForYou"))]
 struct ApiDoc;
 
 /// Build the application: every route, plus the middleware around them.
-pub fn app(settings: &Settings) -> Router {
+pub fn app(state: AppState) -> Router {
     let (api_router, openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
-        .nest(&settings.api_v1_str, api::health::router())
+        .nest(&state.settings.api_v1_str, api::health::router())
         .split_for_parts();
 
     api_router
@@ -32,6 +34,7 @@ pub fn app(settings: &Settings) -> Router {
         .layer(middleware::from_fn(add_process_time_header))
         .layer(cors())
         .layer(TraceLayer::new_for_http())
+        .with_state(state)
 }
 
 /// Add an `X-Process-Time` header: how long the request took, in seconds.

@@ -2,13 +2,14 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use example_for_you::{app, config::Settings};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
+mod common;
+
 #[tokio::test]
 async fn health_check() {
-    let app = app(&Settings::default());
+    let app = common::test_app().await;
 
     let response = app
         .oneshot(Request::get("/api/v1/health").body(Body::empty()).unwrap())

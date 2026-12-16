@@ -12,6 +12,7 @@ pub struct Settings {
     pub ssl_keyfile: String,
     pub ssl_certfile: String,
     pub use_tls: bool,
+    pub database_url: String,
 }
 
 impl Default for Settings {
@@ -23,6 +24,7 @@ impl Default for Settings {
             ssl_keyfile: "mnt/certs/www.exampleforyou.net.key".into(),
             ssl_certfile: "mnt/certs/www.exampleforyou.net.crt".into(),
             use_tls: false,
+            database_url: "sqlite://mnt/db/exampleforyou.sqlite3".into(),
         }
     }
 }

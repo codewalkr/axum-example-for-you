@@ -3,12 +3,14 @@ use serde::Serialize;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 
+use crate::state::AppState;
+
 #[derive(Serialize, ToSchema)]
 pub struct Health {
     health: String,
 }
 
-pub fn router() -> OpenApiRouter {
+pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new().routes(routes!(health_check_api))
 }
 
