@@ -105,6 +105,15 @@ impl TestClient {
         }
     }
 
+    /// Another client for the same application and database: another browser.
+    pub fn another(&self) -> Self {
+        Self {
+            app: self.app.clone(),
+            state: self.state.clone(),
+            cookies: Mutex::default(),
+        }
+    }
+
     pub fn db(&self) -> &SqlitePool {
         &self.state.db
     }
@@ -231,4 +240,27 @@ pub fn png(width: u32, height: u32) -> Vec<u8> {
         .write_to(&mut std::io::Cursor::new(&mut data), image::ImageFormat::Png)
         .unwrap();
     data
+}
+
+/// A blog post form, with a cover image if given.
+pub fn blog_form<'a>(title: &'a str, content: &'a str, image: Option<Vec<u8>>) -> Vec<Part<'a>> {
+    vec![
+        Part::Text("title", title),
+        Part::Text("teaser", "A teaser"),
+        Part::Text("content", content),
+        Part::Text("published", "on"),
+        match image {
+            Some(data) => Part::File("cover_image", "photo.png", data),
+            None => Part::File("cover_image", "", vec![]),
+        },
+    ]
+}
+
+/// Create a post through the create page, and return its id.
+pub async fn create_post(client: &TestClient) -> uuid::Uuid {
+    let response = client
+        .post_multipart("/blog/create", blog_form("A post", "Some text", Some(png(40, 30))))
+        .await;
+    assert_eq!(response.status, StatusCode::SEE_OTHER);
+    uuid::Uuid::parse_str(response.location().rsplit('/').next().unwrap()).unwrap()
 }

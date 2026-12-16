@@ -9,7 +9,7 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
 use crate::{
-    db::blog::{BlogPost, BlogPostIn},
+    db::blog::{BlogPost, BlogPostIn, Comment, CommentIn},
     error::{AppError, AppResult, ValidJson},
     state::AppState,
 };
@@ -23,6 +23,33 @@ pub fn router() -> OpenApiRouter<AppState> {
             update_blogpost_api,
             delete_blogpost_by_id_api
         ))
+        .routes(routes!(add_comment_api))
+        .routes(routes!(get_comments_by_blogpost_id_api))
+        .routes(routes!(delete_comment_by_id_api))
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct AuthorParams {
+    /// The author of the new post
+    author_id: Option<Uuid>,
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct CommentAuthorParams {
+    /// The comment's author
+    user_id: Uuid,
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct CommentListParams {
+    /// Only approved comments (the default), or all of them
+    approved_only: Option<bool>,
+}
+
+#[derive(Deserialize, IntoParams)]
+pub struct DeleteCommentParams {
+    /// The comment's author: only they can delete it
+    comment_author_id: Uuid,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -36,13 +63,14 @@ fn not_found(id: Uuid) -> AppError {
 }
 
 /// Create a blog post.
-#[utoipa::path(post, path = "/blog/create", tag = "blog_apis", request_body = BlogPostIn,
+#[utoipa::path(post, path = "/blog/create", tag = "blog_apis", request_body = BlogPostIn, params(AuthorParams),
     responses((status = 201, body = BlogPost), (status = 422, description = "Invalid input")))]
 async fn create_blogpost_api(
     State(state): State<AppState>,
+    Query(params): Query<AuthorParams>,
     ValidJson(blogpost_in): ValidJson<BlogPostIn>,
 ) -> AppResult<(StatusCode, Json<BlogPost>)> {
-    let post = BlogPost::create(&state.db, &blogpost_in).await?;
+    let post = BlogPost::create(&state.db, &blogpost_in, params.author_id).await?;
     Ok((StatusCode::CREATED, Json(post)))
 }
 
@@ -85,6 +113,53 @@ async fn update_blogpost_api(
 async fn delete_blogpost_by_id_api(State(state): State<AppState>, Path(id): Path<Uuid>) -> AppResult<StatusCode> {
     if !BlogPost::delete(&state.db, id).await? {
         return Err(not_found(id));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Add a comment to a blog post. New comments wait for approval.
+#[utoipa::path(post, path = "/blog/{blogpost_id}/comment", tag = "blog_apis", request_body = CommentIn,
+    params(CommentAuthorParams),
+    responses((status = 201, body = Comment), (status = 404, description = "No such blog post")))]
+async fn add_comment_api(
+    State(state): State<AppState>,
+    Path(blogpost_id): Path<Uuid>,
+    Query(params): Query<CommentAuthorParams>,
+    ValidJson(comment): ValidJson<CommentIn>,
+) -> AppResult<(StatusCode, Json<Comment>)> {
+    BlogPost::find(&state.db, blogpost_id)
+        .await?
+        .ok_or_else(|| not_found(blogpost_id))?;
+    let comment = Comment::add(&state.db, blogpost_id, params.user_id, &comment).await?;
+    Ok((StatusCode::CREATED, Json(comment)))
+}
+
+/// A blog post's comments, newest first.
+#[utoipa::path(get, path = "/blog/{blogpost_id}/comments", tag = "blog_apis", params(CommentListParams),
+    responses((status = 200, body = Vec<Comment>)))]
+async fn get_comments_by_blogpost_id_api(
+    State(state): State<AppState>,
+    Path(blogpost_id): Path<Uuid>,
+    Query(params): Query<CommentListParams>,
+) -> AppResult<Json<Vec<Comment>>> {
+    let approved_only = params.approved_only.unwrap_or(true);
+    Ok(Json(
+        Comment::list_for_post(&state.db, blogpost_id, approved_only).await?,
+    ))
+}
+
+/// Delete a comment: only its author can.
+#[utoipa::path(delete, path = "/blog/comment/{comment_id}", tag = "blog_apis", params(DeleteCommentParams),
+    responses((status = 204, description = "Deleted"), (status = 404, description = "Not found, or not yours")))]
+async fn delete_comment_by_id_api(
+    State(state): State<AppState>,
+    Path(comment_id): Path<Uuid>,
+    Query(params): Query<DeleteCommentParams>,
+) -> AppResult<StatusCode> {
+    if !Comment::delete_own(&state.db, comment_id, params.comment_author_id).await? {
+        return Err(AppError::NotFound(format!(
+            "No comment found with id {comment_id}, or it isn't yours to delete."
+        )));
     }
     Ok(StatusCode::NO_CONTENT)
 }

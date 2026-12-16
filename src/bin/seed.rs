@@ -51,7 +51,7 @@ async fn main() {
             cover_image: "/static/img/post-bg.jpg".into(),
             published: true,
         };
-        BlogPost::create(&pool, &post).await.unwrap();
+        BlogPost::create(&pool, &post, None).await.unwrap();
     }
     println!("Added {} blog posts.", SAMPLES.len());
 }

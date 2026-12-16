@@ -1,21 +1,7 @@
 use axum::http::StatusCode;
 
 mod common;
-use common::{Part, TestClient, png, test_settings};
-
-fn blog_form<'a>(title: &'a str, content: &'a str, image: Option<Vec<u8>>) -> Vec<Part<'a>> {
-    let mut parts = vec![
-        Part::Text("title", title),
-        Part::Text("teaser", "A teaser"),
-        Part::Text("content", content),
-        Part::Text("published", "on"),
-    ];
-    parts.push(match image {
-        Some(data) => Part::File("cover_image", "photo.png", data),
-        None => Part::File("cover_image", "", vec![]),
-    });
-    parts
-}
+use common::{TestClient, blog_form, png, test_settings};
 
 #[tokio::test]
 async fn create_read_update_and_delete_through_the_pages() {
