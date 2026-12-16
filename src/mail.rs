@@ -42,16 +42,34 @@ impl Mailer {
         self.outbox.lock().unwrap().clone()
     }
 
+    /// Send an email without waiting for it, so the page can be shown straight away.
+    /// (In development mode it's "sent" at once, so it's in the outbox for tests.)
+    pub fn send_in_background(&self, email: Email) {
+        if self.settings.mail_dev_mode {
+            self.record(email);
+            return;
+        }
+        let mailer = self.clone();
+        tokio::spawn(async move {
+            // send() logs any error: there's no one waiting for an answer
+            let _ = mailer.send(email).await;
+        });
+    }
+
+    fn record(&self, email: Email) {
+        println!(
+            "--- Email (dev mode, not sent) ---\nTo: {}\nSubject: {}\n\n{}\n----------------------------------",
+            email.to.join(", "),
+            email.subject,
+            email.body
+        );
+        self.outbox.lock().unwrap().push(email);
+    }
+
     pub async fn send(&self, email: Email) -> AppResult<()> {
         // In development, print the email instead of sending it
         if self.settings.mail_dev_mode {
-            println!(
-                "--- Email (dev mode, not sent) ---\nTo: {}\nSubject: {}\n\n{}\n----------------------------------",
-                email.to.join(", "),
-                email.subject,
-                email.body
-            );
-            self.outbox.lock().unwrap().push(email);
+            self.record(email);
             return Ok(());
         }
 

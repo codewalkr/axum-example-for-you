@@ -1,0 +1,38 @@
+{% extends "_base.html" %}
+
+{% block content %}
+
+    <!-- Page Header -->
+    <header class="intro-header" style="background-image: url('/static/img/about-bg.jpg')">
+        <div class="container">
+            <div class="row">
+                <div class="col-lg-8 col-lg-offset-2 col-md-10 col-md-offset-1">
+                    <div class="page-heading">
+                        <h1>Reset Password</h1>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="container">
+        <div class="row">
+            <div class="col-lg-8 col-lg-offset-2 col-md-10 col-md-offset-1">
+                <p>Choose a new password:</p>
+                <form action="/auth/password/reset/{{ token }}" method="post">
+                    <div class="row control-group">
+                        <div class="form-group col-xs-12 floating-label-form-group controls">
+                            <label>New Password</label>
+                            <input type="password" class="form-control" placeholder="New password (at least 8 characters)" id="password" name="password" minlength="8" autocomplete="new-password" required>
+                        </div>
+                    </div>
+                    <br>
+                    <button type="submit" class="btn btn-default">Change Password</button>
+                </form>
+                {% if error_message %}<p><strong>{{ error_message }}</strong></p>{% endif %}
+            </div>
+        </div>
+    </div>
+
+{% endblock %}

@@ -122,10 +122,14 @@ impl TestClient {
         self.cookies.lock().unwrap().insert(name.into(), value.into());
     }
 
-    /// Log in through the login page.
+    /// Log in through the login page, with the usual test password.
     pub async fn login(&self, email: &str) {
+        self.login_with(email, PASSWORD).await;
+    }
+
+    pub async fn login_with(&self, email: &str, password: &str) {
         let response = self
-            .post_form("/auth/login", &[("username", email), ("password", PASSWORD)])
+            .post_form("/auth/login", &[("username", email), ("password", password)])
             .await;
         assert_eq!(response.status, StatusCode::SEE_OTHER, "login failed");
     }
@@ -263,4 +267,25 @@ pub async fn create_post(client: &TestClient) -> uuid::Uuid {
         .await;
     assert_eq!(response.status, StatusCode::SEE_OTHER);
     uuid::Uuid::parse_str(response.location().rsplit('/').next().unwrap()).unwrap()
+}
+
+/// The CAPTCHA fields for the form on a page, with the right answer.
+pub async fn captcha_fields(client: &TestClient, url: &str) -> (String, String) {
+    let page = client.get(url).await.text;
+    let marker = r#"name="captcha_id" value=""#;
+    let start = page.find(marker).unwrap() + marker.len();
+    let id = page[start..start + 36].to_string();
+    let (text,): (String,) = sqlx::query_as("SELECT text FROM captcha WHERE id = $1")
+        .bind(uuid::Uuid::parse_str(&id).unwrap())
+        .fetch_one(client.db())
+        .await
+        .unwrap();
+    (id, text)
+}
+
+/// The link in the last email sent, as a path: `/auth/...`
+pub fn emailed_link(client: &TestClient) -> String {
+    let email = client.state.mailer.outbox().pop().expect("no email was sent");
+    let start = email.body.find("https://localhost/").expect("no link in the email") + "https://localhost".len();
+    email.body[start..].split_whitespace().next().unwrap().to_string()
 }

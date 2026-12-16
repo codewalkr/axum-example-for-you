@@ -99,6 +99,24 @@ impl User {
             .await
     }
 
+    pub async fn set_password(db: &SqlitePool, id: Uuid, hashed_password: &str) -> sqlx::Result<()> {
+        sqlx::query("UPDATE user SET hashed_password = $1 WHERE id = $2")
+            .bind(hashed_password)
+            .bind(id)
+            .execute(db)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn set_active(db: &SqlitePool, id: Uuid, active: bool) -> sqlx::Result<()> {
+        sqlx::query("UPDATE user SET is_active = $1 WHERE id = $2")
+            .bind(active)
+            .bind(id)
+            .execute(db)
+            .await?;
+        Ok(())
+    }
+
     pub async fn email_exists(db: &SqlitePool, email: &str) -> sqlx::Result<bool> {
         let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM user WHERE email = $1")
             .bind(email.trim().to_lowercase())

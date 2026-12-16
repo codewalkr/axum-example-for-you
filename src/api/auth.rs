@@ -70,6 +70,7 @@ async fn get_user_by_id_api(State(state): State<AppState>, Path(id): Path<Uuid>)
 async fn login_for_token_api(State(state): State<AppState>, Form(form): Form<LoginForm>) -> AppResult<Json<Token>> {
     let user = authenticate_user(&state.db, &form.username, &form.password)
         .await?
+        .filter(|user| user.is_active)
         .ok_or_else(|| AppError::Unauthorized("Incorrect username or password".into()))?;
     Ok(Json(Token {
         access_token: create_access_token(user.id, &state.settings),

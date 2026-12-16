@@ -15,6 +15,7 @@ use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
 use chrono::{Duration, Utc};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use uuid::Uuid;
 
@@ -41,7 +42,8 @@ pub fn verify_password(password: &str, hashed_password: &str) -> bool {
 /// A hash to check passwords against when there's no such user (see below).
 static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| hash_password("dummypassword"));
 
-/// The user with this username and password, if there is one and they're active.
+/// The user with this username and password, if there is one.
+/// (Check `is_active` too: accounts are inactive until the email address is verified.)
 pub async fn authenticate_user(db: &SqlitePool, username: &str, password: &str) -> sqlx::Result<Option<User>> {
     let user = User::find_by_username(db, username).await?;
     let password = password.to_string();
@@ -60,7 +62,83 @@ pub async fn authenticate_user(db: &SqlitePool, username: &str, password: &str) 
     .await
     .expect("password check panicked");
 
-    Ok(user.filter(|user| user.is_active))
+    Ok(user)
+}
+
+// ---- Single-use tokens for links sent by email ----
+
+/// What a link token is for.
+#[derive(Debug, Clone, Copy)]
+pub enum TokenPurpose {
+    VerifyEmail,
+    ResetPassword,
+}
+
+impl TokenPurpose {
+    fn as_str(self) -> &'static str {
+        match self {
+            TokenPurpose::VerifyEmail => "verify_email",
+            TokenPurpose::ResetPassword => "reset_password",
+        }
+    }
+}
+
+fn hash_token(token: &str) -> String {
+    hex::encode(Sha256::digest(token.as_bytes()))
+}
+
+/// Create a token for a link, replacing any earlier one. Returns the token itself;
+/// only its hash is stored, so the database alone can't be used to follow the link.
+pub async fn create_auth_token(
+    db: &SqlitePool,
+    user_id: Uuid,
+    purpose: TokenPurpose,
+    lifetime: Duration,
+) -> sqlx::Result<String> {
+    let now = Utc::now();
+    sqlx::query("DELETE FROM auth_token WHERE expires < $1 OR (user_id = $2 AND purpose = $3)")
+        .bind(now)
+        .bind(user_id)
+        .bind(purpose.as_str())
+        .execute(db)
+        .await?;
+
+    let token = hex::encode(rand::random::<[u8; 32]>());
+    sqlx::query("INSERT INTO auth_token (id, token_hash, purpose, user_id, expires) VALUES ($1, $2, $3, $4, $5)")
+        .bind(Uuid::new_v4())
+        .bind(hash_token(&token))
+        .bind(purpose.as_str())
+        .bind(user_id)
+        .bind(now + lifetime)
+        .execute(db)
+        .await?;
+    Ok(token)
+}
+
+/// The user a valid, unexpired token belongs to. With `use_it`, the token is deleted.
+pub async fn check_auth_token(
+    db: &SqlitePool,
+    token: &str,
+    purpose: TokenPurpose,
+    use_it: bool,
+) -> sqlx::Result<Option<User>> {
+    let found: Option<(Uuid, Uuid)> =
+        sqlx::query_as("SELECT id, user_id FROM auth_token WHERE token_hash = $1 AND purpose = $2 AND expires > $3")
+            .bind(hash_token(token))
+            .bind(purpose.as_str())
+            .bind(Utc::now())
+            .fetch_optional(db)
+            .await?;
+    let Some((token_id, user_id)) = found else {
+        return Ok(None);
+    };
+    if use_it {
+        sqlx::query("DELETE FROM auth_token WHERE id = $1")
+            .bind(token_id)
+            .execute(db)
+            .await?;
+    }
+    User::find(db, user_id).await
 }
 
 // ---- JWT access tokens ----
