@@ -53,6 +53,11 @@
                         <a href="/blog/create">Create</a>
                     </li>
                     {% endif %}
+                    {% if not user.is_member %}
+                    <li{% if page == 'member' %} class="active"{% endif %}>
+                        <a href="/member">Join</a>
+                    </li>
+                    {% endif %}
                     <li{% if page == 'profile' %} class="active"{% endif %}>
                         <a href="/profile">Profile</a>
                     </li>

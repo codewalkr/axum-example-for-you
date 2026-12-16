@@ -18,6 +18,7 @@ cookie = "0.18"
 dotenvy = "0.15.7"
 envy = "0.4.2"
 hex = "0.4.3"
+hmac = "0.13.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 imageproc = { version = "0.27.0", default-features = false, features = ["text"] }
 jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }
@@ -25,6 +26,7 @@ lettre = { version = "0.11.26", default-features = false, features = ["builder",
 minijinja = { version = "3.1.0", features = ["serde", "json", "urlencode"] }
 pulldown-cmark = "0.13.6"
 rand = "0.10.5"
+reqwest = { version = "0.13.5", features = ["json", "form"] }
 rpassword = "7.5.5"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"

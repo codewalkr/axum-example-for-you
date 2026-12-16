@@ -1,0 +1,35 @@
+{% extends "_base.html" %}
+
+{% block content %}
+
+    <!-- Page Header -->
+    <header class="intro-header" style="background-image: url('/static/img/about-bg.jpg')">
+        <div class="container">
+            <div class="row">
+                <div class="col-lg-8 col-lg-offset-2 col-md-10 col-md-offset-1">
+                    <div class="page-heading">
+                        <h1>{{ title }}</h1>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="container">
+        <div class="row">
+            <div class="col-lg-8 col-lg-offset-2 col-md-10 col-md-offset-1">
+                {% if message %}<p>{{ message }}</p>{% endif %}
+                {% if user.is_member %}
+                <p>You are a premium member, thank you for your support.</p>
+                {% else %}
+                <p>Membership is a £5 one-off payment. You can enter a promotion code on the payment page.</p>
+                <form action="/member/purchase" method="post">
+                    <button type="submit" class="btn btn-default">Checkout</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+{% endblock %}

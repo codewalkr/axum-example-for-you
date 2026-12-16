@@ -30,6 +30,10 @@ pub struct Settings {
     pub auth_secret_key: String,
     pub auth_expire_minutes: i64,
     pub auth_cookie_secure: bool,
+    pub stripe_secret_key: String,
+    pub stripe_price: String,
+    pub stripe_webhook_secret: String,
+    pub stripe_api_base: String,
 }
 
 impl Default for Settings {
@@ -58,6 +62,10 @@ impl Default for Settings {
             auth_secret_key: random_secret(),
             auth_expire_minutes: 60,
             auth_cookie_secure: true,
+            stripe_secret_key: String::new(),
+            stripe_price: String::new(),
+            stripe_webhook_secret: String::new(),
+            stripe_api_base: "https://api.stripe.com".into(),
         }
     }
 }
