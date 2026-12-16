@@ -15,8 +15,16 @@ pub enum AppError {
     NotFound(String),
     #[error("{0}")]
     Validation(String),
+    #[error("{0}")]
+    BadRequest(String),
+    #[error("{0}")]
+    TooLarge(String),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
+    #[error(transparent)]
+    Template(#[from] minijinja::Error),
+    #[error(transparent)]
+    Internal(#[from] anyhow::Error),
 }
 
 impl IntoResponse for AppError {
@@ -24,8 +32,11 @@ impl IntoResponse for AppError {
         let status = match &self {
             AppError::NotFound(_) => StatusCode::NOT_FOUND,
             AppError::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
-            AppError::Database(error) => {
-                tracing::error!(%error, "database error");
+            AppError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            AppError::TooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
+            // Log the details, but don't show them to the user
+            AppError::Database(_) | AppError::Template(_) | AppError::Internal(_) => {
+                tracing::error!(error = %self, "request failed");
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(json!({ "detail": "Internal server error" })),

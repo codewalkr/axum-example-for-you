@@ -5,17 +5,22 @@ edition = "2024"
 default-run = "example-for-you"
 
 [dependencies]
-axum = "0.8.9"
+ammonia = "4.2.6"
+anyhow = "1.0.105"
+axum = { version = "0.8.9", features = ["multipart"] }
 axum-server = { version = "0.9.2", features = ["tls-rustls"] }
 chrono = { version = "0.4.46", features = ["serde"] }
 dotenvy = "0.15.7"
 envy = "0.4.2"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+minijinja = { version = "3.1.0", features = ["serde", "json", "urlencode"] }
+pulldown-cmark = "0.13.6"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "uuid", "chrono", "migrate"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["full"] }
-tower-http = { version = "0.7.1", features = ["cors", "trace"] }
+tower-http = { version = "0.7.1", features = ["cors", "fs", "trace"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 utoipa = { version = "6.0.0", features = ["uuid", "chrono"] }

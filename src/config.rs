@@ -13,6 +13,9 @@ pub struct Settings {
     pub ssl_certfile: String,
     pub use_tls: bool,
     pub database_url: String,
+    pub enable_apis: bool,
+    pub image_uploads_context_path: String,
+    pub image_uploads_file_path: String,
 }
 
 impl Default for Settings {
@@ -25,6 +28,9 @@ impl Default for Settings {
             ssl_certfile: "mnt/certs/www.exampleforyou.net.crt".into(),
             use_tls: false,
             database_url: "sqlite://mnt/db/exampleforyou.sqlite3".into(),
+            enable_apis: false,
+            image_uploads_context_path: "/uploads/".into(),
+            image_uploads_file_path: "mnt/uploads/".into(),
         }
     }
 }

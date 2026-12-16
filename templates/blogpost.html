@@ -1,0 +1,38 @@
+{% extends "_base.html" %}
+
+{% block content %}
+
+ <!-- Page Header -->
+ <header class="intro-header" style="background-image: url('{{ post.cover_image }}')">
+     <div class="container">
+         <div class="row">
+             <div class="col-lg-8 col-lg-offset-2 col-md-10 col-md-offset-1">
+                 <div class="post-heading">
+                     <h1>{{ post.title }}</h1>
+                     <h2 class="subheading">{{ post.teaser }}</h2>
+                     <span class="meta">Posted on {{ post.created_date|date }}</span>
+                     <br>
+                     <a href="/blog/update/{{ post.id }}" class="btn btn-default">Edit</a>
+                     <form action="/blog/delete/{{ post.id }}" method="post" style="display: inline"
+                           onsubmit="return confirm('Are you sure?')">
+                         <button type="submit" class="btn btn-default">Delete</button>
+                     </form>
+                 </div>
+             </div>
+         </div>
+     </div>
+ </header>
+
+ <!-- Post Content -->
+ <article>
+     <div class="container">
+         <div class="row">
+             <div class="col-lg-8 col-lg-offset-2 col-md-10 col-md-offset-1">
+                 <small>{{ blogpost_readtime }} min read</small>
+                 {{ markdown|safe }}
+             </div>
+         </div>
+     </div>
+ </article>
+
+{% endblock %}

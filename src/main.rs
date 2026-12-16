@@ -1,8 +1,6 @@
 use std::net::SocketAddr;
 
 use axum_server::tls_rustls::RustlsConfig;
-use std::sync::Arc;
-
 use example_for_you::{app, config::Settings, db, state::AppState};
 
 #[tokio::main]
@@ -15,10 +13,8 @@ async fn main() {
         .init();
 
     let settings = Settings::load();
-    let state = AppState {
-        db: db::connect(&settings.database_url).await,
-        settings: Arc::new(settings),
-    };
+    let db = db::connect(&settings.database_url).await;
+    let state = AppState::new(settings, db);
     let settings = state.settings.clone();
     let app = app(state);
     let addr: SocketAddr = format!("{}:{}", settings.main_app_host, settings.main_app_port)

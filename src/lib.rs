@@ -3,17 +3,18 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod state;
+pub mod web;
 
 use std::time::Instant;
 
 use axum::{
     Router,
-    extract::Request,
+    extract::{DefaultBodyLimit, Request},
     http::{HeaderName, HeaderValue, Method, header},
     middleware::{self, Next},
     response::Response,
 };
-use tower_http::{cors::CorsLayer, trace::TraceLayer};
+use tower_http::{cors::CorsLayer, services::ServeDir, trace::TraceLayer};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
@@ -26,13 +27,32 @@ struct ApiDoc;
 
 /// Build the application: every route, plus the middleware around them.
 pub fn app(state: AppState) -> Router {
-    let (api_router, openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
-        .nest(&state.settings.api_v1_str, api::health::router())
-        .nest(&state.settings.api_v1_str, api::blog::router())
-        .split_for_parts();
+    let settings = state.settings.clone();
+    let prefix = settings.api_v1_str.as_str();
 
-    api_router
-        .merge(SwaggerUi::new("/docs").url("/openapi.json", openapi))
+    // The health check is always available; the other APIs only when enabled
+    let mut apis = OpenApiRouter::with_openapi(ApiDoc::openapi()).nest(prefix, api::health::router());
+    if settings.enable_apis {
+        apis = apis.nest(prefix, api::blog::router());
+    }
+    let (api_router, openapi) = apis.split_for_parts();
+
+    let mut router = api_router
+        .merge(web::views::router())
+        .nest_service("/static", ServeDir::new("static"))
+        .nest_service(
+            settings.image_uploads_context_path.trim_end_matches('/'),
+            ServeDir::new(&settings.image_uploads_file_path),
+        );
+    // Swagger UI and the OpenAPI schema are only published when the APIs are enabled
+    if settings.enable_apis {
+        router = router.merge(SwaggerUi::new("/docs").url("/openapi.json", openapi));
+    }
+
+    router
+        // Allow uploads a little over the image size limit, for the other form fields
+        .layer(DefaultBodyLimit::max(web::images::MAX_UPLOAD_BYTES + 1024 * 1024))
+        .layer(middleware::from_fn_with_state(state.clone(), web::not_found_page))
         .layer(middleware::from_fn(add_process_time_header))
         .layer(cors())
         .layer(TraceLayer::new_for_http())
