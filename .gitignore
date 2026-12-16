@@ -1,0 +1,13 @@
+# Build output
+/target/
+
+# Local settings and secrets
+.env
+
+# Runtime data: database, uploads, certificates, logs
+mnt/
+
+# Editors
+.idea/
+.vscode/
+*.swp
