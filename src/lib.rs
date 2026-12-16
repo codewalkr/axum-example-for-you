@@ -5,6 +5,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod mail;
+pub mod metrics;
 pub mod payments;
 pub mod state;
 pub mod web;
@@ -18,7 +19,12 @@ use axum::{
     middleware::{self, Next},
     response::Response,
 };
-use tower_http::{cors::CorsLayer, services::ServeDir, trace::TraceLayer};
+use tower_http::{
+    cors::CorsLayer,
+    services::ServeDir,
+    trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer},
+};
+use tracing::Level;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_swagger_ui::SwaggerUi;
@@ -31,6 +37,7 @@ struct ApiDoc;
 
 /// Build the application: every route, plus the middleware around them.
 pub fn app(state: AppState) -> Router {
+    metrics::handle(); // start recording metrics, before the first request
     let settings = state.settings.clone();
     let prefix = settings.api_v1_str.as_str();
 
@@ -48,6 +55,7 @@ pub fn app(state: AppState) -> Router {
         .merge(web::views::router())
         .merge(captcha::router())
         .merge(payments::router())
+        .merge(metrics::router())
         .nest_service("/static", ServeDir::new("static"))
         .nest_service(
             settings.image_uploads_context_path.trim_end_matches('/'),
@@ -62,9 +70,16 @@ pub fn app(state: AppState) -> Router {
         // Allow uploads a little over the image size limit, for the other form fields
         .layer(DefaultBodyLimit::max(web::images::MAX_UPLOAD_BYTES + 1024 * 1024))
         .layer(middleware::from_fn_with_state(state.clone(), web::not_found_page))
+        // route_layer: only for requests that match a route, so MatchedPath is known
+        .route_layer(middleware::from_fn(metrics::track_metrics))
         .layer(middleware::from_fn(add_process_time_header))
         .layer(cors())
-        .layer(TraceLayer::new_for_http())
+        // Log every request, and its response, at INFO: an access log
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
         .with_state(state)
 }
 

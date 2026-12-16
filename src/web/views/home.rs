@@ -8,6 +8,7 @@ pub fn router() -> Router<AppState> {
 }
 
 async fn home_view(State(state): State<AppState>, user: Option<CurrentUser>) -> AppResult<Html<String>> {
+    metrics::counter!("home_page_hits_total").increment(1);
     let blogposts = BlogPost::list_published(&state.db, Some(3)).await?;
     state.render(
         "home.html",

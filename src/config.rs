@@ -34,6 +34,8 @@ pub struct Settings {
     pub stripe_price: String,
     pub stripe_webhook_secret: String,
     pub stripe_api_base: String,
+    /// Where to write log files, as well as the console. Empty: the console only.
+    pub log_dir: String,
 }
 
 impl Default for Settings {
@@ -66,6 +68,7 @@ impl Default for Settings {
             stripe_price: String::new(),
             stripe_webhook_secret: String::new(),
             stripe_api_base: "https://api.stripe.com".into(),
+            log_dir: "mnt/logs".into(),
         }
     }
 }

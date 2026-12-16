@@ -2,17 +2,14 @@ use std::net::SocketAddr;
 
 use axum_server::tls_rustls::RustlsConfig;
 use example_for_you::{app, config::Settings, db, state::AppState};
+use tracing_appender::rolling::{RollingFileAppender, Rotation};
+use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "example_for_you=debug,tower_http=debug".into()),
-        )
-        .init();
-
     let settings = Settings::load();
+    let _log_guard = init_logging(&settings);
+
     let db = db::connect(&settings.database_url).await;
     let state = AppState::new(settings, db);
     let settings = state.settings.clone();
@@ -35,4 +32,38 @@ async fn main() {
         tracing::info!("listening on http://{addr}");
         axum::serve(listener, app).await.unwrap();
     }
+}
+
+/// Log to the console and, if `log_dir` is set, to a file there (as JSON) that starts
+/// afresh each day, keeping the last 5. Set the level with RUST_LOG, for example
+/// `RUST_LOG=debug` or `RUST_LOG=info,sqlx=warn`. The default is `info`.
+///
+/// The returned guard must be kept until the program ends: it writes out any
+/// log lines still waiting when it's dropped.
+fn init_logging(settings: &Settings) -> Option<tracing_appender::non_blocking::WorkerGuard> {
+    let filter = || EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let console = tracing_subscriber::fmt::layer().with_filter(filter());
+
+    let (file, guard) = if settings.log_dir.is_empty() {
+        (None, None)
+    } else {
+        let appender = RollingFileAppender::builder()
+            .rotation(Rotation::DAILY)
+            .filename_prefix("exampleforyou")
+            .filename_suffix("log")
+            .max_log_files(5)
+            .build(&settings.log_dir)
+            .expect("could not open the log directory");
+        // Writing happens on another thread, so logging never slows down a request
+        let (writer, guard) = tracing_appender::non_blocking(appender);
+        // One JSON object per line: easy for a log collector to read
+        let layer = tracing_subscriber::fmt::layer()
+            .json()
+            .with_writer(writer)
+            .with_filter(filter());
+        (Some(layer), Some(guard))
+    };
+
+    tracing_subscriber::registry().with(console).with(file).init();
+    guard
 }
