@@ -26,6 +26,10 @@ pub struct Settings {
     pub mail_from_name: String,
     pub mail_contact_to: String,
     pub mail_dev_mode: bool,
+    /// Set CONF_AUTH_SECRET_KEY in .env: the random default changes every restart
+    pub auth_secret_key: String,
+    pub auth_expire_minutes: i64,
+    pub auth_cookie_secure: bool,
 }
 
 impl Default for Settings {
@@ -51,6 +55,9 @@ impl Default for Settings {
             mail_from_name: "ExampleForYou Website".into(),
             mail_contact_to: "hello@exampleforyou.net".into(),
             mail_dev_mode: true,
+            auth_secret_key: random_secret(),
+            auth_expire_minutes: 60,
+            auth_cookie_secure: true,
         }
     }
 }
@@ -61,4 +68,9 @@ impl Settings {
         dotenvy::dotenv().ok();
         envy::prefixed("CONF_").from_env().expect("invalid CONF_ setting")
     }
+}
+
+/// 32 random bytes, as hex.
+fn random_secret() -> String {
+    hex::encode(rand::random::<[u8; 32]>())
 }

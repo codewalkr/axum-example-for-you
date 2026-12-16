@@ -1,15 +1,25 @@
 #![allow(dead_code)] // each test file uses only some of these helpers
 
+use std::{collections::HashMap, sync::Mutex};
+
 use axum::{
     Router,
     body::Body,
-    http::{Request, StatusCode},
+    http::{HeaderMap, Request, StatusCode, header},
 };
-use example_for_you::{app, config::Settings, state::AppState};
+use example_for_you::{
+    app,
+    auth::hash_password,
+    config::Settings,
+    db::user::{User, UserIn},
+    state::AppState,
+};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::{SqlitePool, sqlite::SqlitePoolOptions};
 use tower::ServiceExt;
+
+pub const PASSWORD: &str = "password123";
 
 /// Settings for tests: the APIs on, and uploads in a new temporary directory.
 pub fn test_settings() -> Settings {
@@ -33,15 +43,26 @@ pub async fn test_db() -> SqlitePool {
     db
 }
 
-/// The application with test settings and an empty database.
-pub async fn test_app() -> Router {
-    app(AppState::new(test_settings(), test_db().await))
+/// Add a user to the database, with the password `PASSWORD`.
+pub async fn make_user(db: &SqlitePool, email: &str, author: bool) -> User {
+    let user = UserIn {
+        first_name: "Test".into(),
+        last_name: "User".into(),
+        email: email.into(),
+        profile_image: "/static/img/default_profile.png".into(),
+        is_superuser: false,
+        is_active: true,
+        is_author: author,
+        is_member: false,
+        password: PASSWORD.into(),
+    };
+    User::create(db, &user, &hash_password(PASSWORD)).await.unwrap()
 }
 
 /// The response's status, headers and body as text.
 pub struct TestResponse {
     pub status: StatusCode,
-    pub headers: axum::http::HeaderMap,
+    pub headers: HeaderMap,
     pub text: String,
 }
 
@@ -51,40 +72,8 @@ impl TestResponse {
     }
 
     pub fn location(&self) -> &str {
-        self.headers["location"].to_str().unwrap()
+        self.headers[header::LOCATION].to_str().unwrap()
     }
-}
-
-/// Send any request.
-pub async fn request(app: &Router, request: Request<Body>) -> TestResponse {
-    let response = app.clone().oneshot(request).await.unwrap();
-    let status = response.status();
-    let headers = response.headers().clone();
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    TestResponse {
-        status,
-        headers,
-        text: String::from_utf8_lossy(&bytes).into_owned(),
-    }
-}
-
-/// Send a request with an optional JSON body, and return the status and JSON reply.
-pub async fn send(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-    let builder = Request::builder().method(method).uri(uri);
-    let req = match body {
-        Some(json) => builder
-            .header("content-type", "application/json")
-            .body(Body::from(json.to_string())),
-        None => builder.body(Body::empty()),
-    }
-    .unwrap();
-    let response = request(app, req).await;
-    (response.status, response.json())
-}
-
-/// GET a page.
-pub async fn get(app: &Router, uri: &str) -> TestResponse {
-    request(app, Request::get(uri).body(Body::empty()).unwrap()).await
 }
 
 /// One part of a multipart form: a text field, or a file.
@@ -93,33 +82,145 @@ pub enum Part<'a> {
     File(&'a str, &'a str, Vec<u8>),
 }
 
-/// POST a `multipart/form-data` form, as a browser does for forms with file inputs.
-pub async fn post_multipart(app: &Router, uri: &str, parts: Vec<Part<'_>>) -> TestResponse {
-    const BOUNDARY: &str = "XyZBoundary";
-    let mut body = Vec::new();
-    for part in parts {
-        body.extend(format!("--{BOUNDARY}\r\n").as_bytes());
-        match part {
-            Part::Text(name, value) => {
-                body.extend(format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
-            }
-            Part::File(name, filename, data) => {
-                body.extend(
-                    format!("Content-Disposition: form-data; name=\"{name}\"; filename=\"{filename}\"\r\n").as_bytes(),
-                );
-                body.extend(b"Content-Type: application/octet-stream\r\n\r\n");
-                body.extend(data);
-                body.extend(b"\r\n");
-            }
+/// Sends requests straight to the application (no network), and keeps
+/// cookies between requests, like a browser.
+pub struct TestClient {
+    pub app: Router,
+    pub state: AppState,
+    cookies: Mutex<HashMap<String, String>>,
+}
+
+impl TestClient {
+    /// The application with test settings and an empty database.
+    pub async fn new() -> Self {
+        Self::with_settings(test_settings()).await
+    }
+
+    pub async fn with_settings(settings: Settings) -> Self {
+        let state = AppState::new(settings, test_db().await);
+        Self {
+            app: app(state.clone()),
+            state,
+            cookies: Mutex::default(),
         }
     }
-    body.extend(format!("--{BOUNDARY}--\r\n").as_bytes());
 
-    let req = Request::post(uri)
-        .header("content-type", format!("multipart/form-data; boundary={BOUNDARY}"))
-        .body(Body::from(body))
-        .unwrap();
-    request(app, req).await
+    pub fn db(&self) -> &SqlitePool {
+        &self.state.db
+    }
+
+    pub fn set_cookie(&self, name: &str, value: &str) {
+        self.cookies.lock().unwrap().insert(name.into(), value.into());
+    }
+
+    /// Log in through the login page.
+    pub async fn login(&self, email: &str) {
+        let response = self
+            .post_form("/auth/login", &[("username", email), ("password", PASSWORD)])
+            .await;
+        assert_eq!(response.status, StatusCode::SEE_OTHER, "login failed");
+    }
+
+    /// Create a user, and log in as them.
+    pub async fn login_as_new_user(&self, email: &str, author: bool) -> User {
+        let user = make_user(self.db(), email, author).await;
+        self.login(email).await;
+        user
+    }
+
+    /// Send any request, with the cookies, and remember any cookies set.
+    pub async fn request(&self, mut request: Request<Body>) -> TestResponse {
+        let cookie = self
+            .cookies
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        if !cookie.is_empty() {
+            request.headers_mut().insert(header::COOKIE, cookie.parse().unwrap());
+        }
+
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let headers = response.headers().clone();
+        for set_cookie in headers.get_all(header::SET_COOKIE) {
+            let parsed = cookie::Cookie::parse(set_cookie.to_str().unwrap().to_string()).unwrap();
+            let mut cookies = self.cookies.lock().unwrap();
+            if parsed.max_age().is_some_and(|age| age.is_zero()) {
+                cookies.remove(parsed.name());
+            } else {
+                cookies.insert(parsed.name().into(), parsed.value().into());
+            }
+        }
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        TestResponse {
+            status,
+            headers,
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+
+    pub async fn get(&self, uri: &str) -> TestResponse {
+        self.request(Request::get(uri).body(Body::empty()).unwrap()).await
+    }
+
+    /// Send a request with an optional JSON body.
+    pub async fn send_json(&self, method: &str, uri: &str, body: Option<Value>) -> TestResponse {
+        let builder = Request::builder().method(method).uri(uri);
+        let request = match body {
+            Some(json) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json.to_string())),
+            None => builder.body(Body::empty()),
+        };
+        self.request(request.unwrap()).await
+    }
+
+    /// POST a form, as a browser does.
+    pub async fn post_form(&self, uri: &str, fields: &[(&str, &str)]) -> TestResponse {
+        let request = Request::post(uri)
+            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(Body::from(serde_urlencoded::to_string(fields).unwrap()))
+            .unwrap();
+        self.request(request).await
+    }
+
+    /// POST a `multipart/form-data` form, as a browser does for forms with file inputs.
+    pub async fn post_multipart(&self, uri: &str, parts: Vec<Part<'_>>) -> TestResponse {
+        const BOUNDARY: &str = "XyZBoundary";
+        let mut body = Vec::new();
+        for part in parts {
+            body.extend(format!("--{BOUNDARY}\r\n").as_bytes());
+            match part {
+                Part::Text(name, value) => {
+                    body.extend(
+                        format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes(),
+                    );
+                }
+                Part::File(name, filename, data) => {
+                    body.extend(
+                        format!("Content-Disposition: form-data; name=\"{name}\"; filename=\"{filename}\"\r\n")
+                            .as_bytes(),
+                    );
+                    body.extend(b"Content-Type: application/octet-stream\r\n\r\n");
+                    body.extend(data);
+                    body.extend(b"\r\n");
+                }
+            }
+        }
+        body.extend(format!("--{BOUNDARY}--\r\n").as_bytes());
+
+        let request = Request::post(uri)
+            .header(
+                header::CONTENT_TYPE,
+                format!("multipart/form-data; boundary={BOUNDARY}"),
+            )
+            .body(Body::from(body))
+            .unwrap();
+        self.request(request).await
+    }
 }
 
 /// A small PNG image, to upload.

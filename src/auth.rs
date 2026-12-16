@@ -1,0 +1,171 @@
+//! Passwords, JWT access tokens, the login cookie, and who is logged in.
+
+use std::sync::LazyLock;
+
+use argon2::{
+    Argon2,
+    password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
+};
+use axum::{
+    extract::{FromRequestParts, OptionalFromRequestParts},
+    http::request::Parts,
+    response::{IntoResponse, Redirect, Response},
+};
+use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
+use chrono::{Duration, Utc};
+use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
+use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
+use uuid::Uuid;
+
+use crate::{config::Settings, db::user::User, state::AppState};
+
+pub const AUTH_COOKIE: &str = "access_token";
+
+// ---- Passwords ----
+
+/// Hash a password with Argon2id, with a random salt. The result includes
+/// the salt and settings, for example `$argon2id$v=19$m=19456,t=2,p=1$...`
+pub fn hash_password(password: &str) -> String {
+    Argon2::default()
+        .hash_password(password.as_bytes())
+        .expect("could not hash password")
+        .to_string()
+}
+
+pub fn verify_password(password: &str, hashed_password: &str) -> bool {
+    PasswordHash::new(hashed_password)
+        .is_ok_and(|hash| Argon2::default().verify_password(password.as_bytes(), &hash).is_ok())
+}
+
+/// A hash to check passwords against when there's no such user (see below).
+static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| hash_password("dummypassword"));
+
+/// The user with this username and password, if there is one and they're active.
+pub async fn authenticate_user(db: &SqlitePool, username: &str, password: &str) -> sqlx::Result<Option<User>> {
+    let user = User::find_by_username(db, username).await?;
+    let password = password.to_string();
+
+    // Hashing is deliberately slow, CPU-heavy work: run it on a thread set aside for blocking work
+    let user = tokio::task::spawn_blocking(move || match user {
+        Some(user) if verify_password(&password, &user.hashed_password) => Some(user),
+        Some(_) => None,
+        None => {
+            // Check against a dummy hash anyway, so the response takes the same time
+            // whether or not the user exists (otherwise timing reveals valid usernames)
+            verify_password(&password, &DUMMY_HASH);
+            None
+        }
+    })
+    .await
+    .expect("password check panicked");
+
+    Ok(user.filter(|user| user.is_active))
+}
+
+// ---- JWT access tokens ----
+
+/// The claims in our JWTs: who the token is for, when it was issued and when it expires.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Claims {
+    pub sub: String,
+    pub iat: i64,
+    pub exp: i64,
+}
+
+pub fn create_access_token(user_id: Uuid, settings: &Settings) -> String {
+    let now = Utc::now();
+    let claims = Claims {
+        sub: user_id.to_string(),
+        iat: now.timestamp(),
+        exp: (now + Duration::minutes(settings.auth_expire_minutes)).timestamp(),
+    };
+    let key = EncodingKey::from_secret(settings.auth_secret_key.as_bytes()).unwrap();
+    jsonwebtoken::encode(&Header::new(Algorithm::HS256), &claims, &key).expect("could not create JWT")
+}
+
+/// The user id from a token, if the signature is right and it hasn't expired.
+pub fn decode_access_token(token: &str, settings: &Settings) -> Option<Uuid> {
+    let key = DecodingKey::from_secret(settings.auth_secret_key.as_bytes()).ok()?;
+    let token = jsonwebtoken::decode::<Claims>(token, &key, &Validation::new(Algorithm::HS256)).ok()?;
+    Uuid::parse_str(&token.claims.sub).ok()
+}
+
+// ---- The cookie ----
+
+/// The login cookie: HttpOnly so JavaScript can't read it, Secure so it's only
+/// sent over HTTPS, and SameSite=Lax so other websites' forms don't send it.
+pub fn auth_cookie(token: String, settings: &Settings) -> Cookie<'static> {
+    Cookie::build((AUTH_COOKIE, token))
+        .path("/")
+        .max_age(cookie::time::Duration::minutes(settings.auth_expire_minutes))
+        .http_only(true)
+        .secure(settings.auth_cookie_secure)
+        .same_site(SameSite::Lax)
+        .build()
+}
+
+pub fn remove_auth_cookie(jar: CookieJar) -> CookieJar {
+    jar.remove(Cookie::build(AUTH_COOKIE).path("/"))
+}
+
+// ---- Who is logged in? ----
+
+/// The logged-in, active user. Use it as a handler argument: `CurrentUser(user): CurrentUser`
+/// for pages that need a login, or `user: Option<CurrentUser>` for pages anyone can see.
+pub struct CurrentUser(pub User);
+
+/// Pages that need a login send visitors who aren't logged in to the login page.
+pub struct LoginRequired;
+
+impl IntoResponse for LoginRequired {
+    fn into_response(self) -> Response {
+        Redirect::to("/auth/login").into_response()
+    }
+}
+
+impl OptionalFromRequestParts<AppState> for CurrentUser {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Option<Self>, Self::Rejection> {
+        let jar = CookieJar::from_headers(&parts.headers);
+        // Expired, tampered with or malformed tokens: treat the visitor as logged out
+        let Some(user_id) = jar
+            .get(AUTH_COOKIE)
+            .and_then(|cookie| decode_access_token(cookie.value(), &state.settings))
+        else {
+            return Ok(None);
+        };
+        let user = User::find(&state.db, user_id).await.ok().flatten();
+        Ok(user.filter(|user| user.is_active).map(CurrentUser))
+    }
+}
+
+impl FromRequestParts<AppState> for CurrentUser {
+    type Rejection = LoginRequired;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        <Self as OptionalFromRequestParts<AppState>>::from_request_parts(parts, state)
+            .await
+            .unwrap()
+            .ok_or(LoginRequired)
+    }
+}
+
+/// A logged-in author. Anyone else is sent away: to the login page if they
+/// aren't logged in, or to the home page if they are.
+pub struct Author(pub User);
+
+impl FromRequestParts<AppState> for Author {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let CurrentUser(user) = <CurrentUser as FromRequestParts<AppState>>::from_request_parts(parts, state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        if !user.is_author {
+            return Err(Redirect::to("/").into_response());
+        }
+        Ok(Author(user))
+    }
+}

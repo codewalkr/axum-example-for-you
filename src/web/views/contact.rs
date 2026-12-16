@@ -5,12 +5,13 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use minijinja::context;
+use minijinja::{context, value::Serde};
 use serde::Deserialize;
 use uuid::Uuid;
 use validator::Validate;
 
 use crate::{
+    auth::CurrentUser,
     captcha::{create_captcha, verify_captcha},
     error::{AppError, AppResult},
     mail::Email,
@@ -33,15 +34,25 @@ struct ContactForm {
     captcha_text: String,
 }
 
-async fn contact_get_view(State(state): State<AppState>) -> AppResult<Html<String>> {
+async fn contact_get_view(State(state): State<AppState>, user: Option<CurrentUser>) -> AppResult<Html<String>> {
+    let user = user.map(|CurrentUser(user)| user);
     let captcha = create_captcha(&state.db).await?;
     state.render(
         "contact_form.html",
-        context! { page => "contact", captcha_id => captcha.id.to_string() },
+        context! {
+            page => "contact",
+            captcha_id => captcha.id.to_string(),
+            user => Serde(user),
+        },
     )
 }
 
-async fn contact_post_view(State(state): State<AppState>, Form(form): Form<ContactForm>) -> AppResult<Response> {
+async fn contact_post_view(
+    State(state): State<AppState>,
+    user: Option<CurrentUser>,
+    Form(form): Form<ContactForm>,
+) -> AppResult<Response> {
+    let user = user.map(|CurrentUser(user)| user);
     form.validate().map_err(|e| AppError::Validation(e.to_string()))?;
 
     if !verify_captcha(&state.db, form.captcha_id, &form.captcha_text).await? {
@@ -56,6 +67,7 @@ async fn contact_post_view(State(state): State<AppState>, Form(form): Form<Conta
                 message => form.message,
                 captcha_id => captcha.id.to_string(),
                 error_message => "The CAPTCHA text didn't match, please try again.",
+                user => Serde(&user),
             },
         )?;
         return Ok((StatusCode::BAD_REQUEST, page).into_response());
@@ -78,6 +90,6 @@ async fn contact_post_view(State(state): State<AppState>, Form(form): Form<Conta
         .await?;
 
     Ok(state
-        .render("message_sent.html", context! { page => "contact" })?
+        .render("message_sent.html", context! { page => "contact", user => Serde(user) })?
         .into_response())
 }

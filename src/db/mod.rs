@@ -1,4 +1,5 @@
 pub mod blog;
+pub mod user;
 
 use std::{path::Path, str::FromStr};
 
