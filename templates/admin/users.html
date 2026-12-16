@@ -1,0 +1,47 @@
+{% extends "admin/_base.html" %}
+
+{% block content %}
+<h2>Users</h2>
+<hr>
+<table class="table table-striped">
+    <thead>
+    <tr>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Joined</th>
+        <th>Superuser</th>
+        <th>Active</th>
+        <th>Author</th>
+        <th>Member</th>
+        <th></th>
+        <th></th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for account in accounts %}
+    <tr>
+        <td>{{ account.first_name }} {{ account.last_name }}</td>
+        <td>{{ account.email }}</td>
+        <td>{{ account.created_date|date("%d %b %Y") }}</td>
+        {% for flag in ['is_superuser', 'is_active', 'is_author', 'is_member'] %}
+        <td><input type="checkbox" name="{{ flag }}" form="update-{{ account.id }}" {% if account[flag] %}checked{% endif %}
+                   {% if account.id == user.id and flag in ['is_superuser', 'is_active'] %}disabled{% endif %}></td>
+        {% endfor %}
+        <td>
+            <form action="/admin/users/{{ account.id }}/update" method="post" id="update-{{ account.id }}">
+                <button type="submit" class="btn btn-sm btn-primary">Update</button>
+            </form>
+        </td>
+        <td>
+            {% if account.id != user.id %}
+            <form action="/admin/users/{{ account.id }}/delete" method="post" onsubmit="return confirm('Delete {{ account.email }}?')">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+<p><small>You can't remove your own superuser or active status, or delete yourself.</small></p>
+{% endblock %}

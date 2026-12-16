@@ -1,0 +1,40 @@
+{% extends "admin/_base.html" %}
+
+{% block content %}
+<h2>Blog Posts</h2>
+<hr>
+<table class="table table-striped">
+    <thead>
+    <tr>
+        <th>Title</th>
+        <th>Author</th>
+        <th>Date</th>
+        <th>Comments</th>
+        <th>Published</th>
+        <th></th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for post in blogposts %}
+    <tr>
+        <td><a href="/blog/{{ post.id }}">{{ post.title }}</a></td>
+        <td>{{ post.author_email or '' }}</td>
+        <td>{{ post.created_date|date("%d %b %Y") }}</td>
+        <td>{{ post.comment_count }}</td>
+        <td>
+            <form action="/admin/blogposts/{{ post.id }}/update" method="post">
+                <input type="checkbox" name="published" {% if post.published %}checked{% endif %}
+                       onchange="this.form.submit()">
+            </form>
+        </td>
+        <td>
+            <form action="/admin/blogposts/{{ post.id }}/delete" method="post"
+                  onsubmit="return confirm('Delete this post and its comments?')">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

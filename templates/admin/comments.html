@@ -1,0 +1,41 @@
+{% extends "admin/_base.html" %}
+
+{% block content %}
+<h2>Comments</h2>
+<hr>
+<table class="table table-striped">
+    <thead>
+    <tr>
+        <th>Comment</th>
+        <th>By</th>
+        <th>On</th>
+        <th>Date</th>
+        <th>Approved</th>
+        <th></th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for comment in comments %}
+    <tr>
+        <td>{{ comment.comment }}</td>
+        <td>{{ comment.author_email or '' }}</td>
+        <td><a href="/blog/{{ comment.blogpost_id }}">{{ comment.blogpost_title }}</a></td>
+        <td>{{ comment.created_date|date("%d %b %Y") }}</td>
+        <td>
+            <form action="/admin/comments/{{ comment.id }}/update" method="post">
+                <input type="checkbox" name="approved" {% if comment.approved %}checked{% endif %}
+                       onchange="this.form.submit()">
+            </form>
+        </td>
+        <td>
+            <form action="/admin/comments/{{ comment.id }}/delete" method="post" onsubmit="return confirm('Delete this comment?')">
+                <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+            </form>
+        </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6">No comments yet.</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

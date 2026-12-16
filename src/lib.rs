@@ -36,7 +36,10 @@ pub fn app(state: AppState) -> Router {
     // The health check is always available; the other APIs only when enabled
     let mut apis = OpenApiRouter::with_openapi(ApiDoc::openapi()).nest(prefix, api::health::router());
     if settings.enable_apis {
-        apis = apis.nest(prefix, api::blog::router()).nest(prefix, api::auth::router());
+        apis = apis
+            .nest(prefix, api::blog::router())
+            .nest(prefix, api::auth::router())
+            .nest(prefix, api::admin::router());
     }
     let (api_router, openapi) = apis.split_for_parts();
 

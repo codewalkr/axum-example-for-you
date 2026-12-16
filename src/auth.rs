@@ -247,3 +247,17 @@ impl FromRequestParts<AppState> for Author {
         Ok(Author(user))
     }
 }
+
+/// A logged-in site administrator (a superuser). Anyone else is sent to the home page.
+pub struct Superuser(pub User);
+
+impl FromRequestParts<AppState> for Superuser {
+    type Rejection = Redirect;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        match <CurrentUser as OptionalFromRequestParts<AppState>>::from_request_parts(parts, state).await {
+            Ok(Some(CurrentUser(user))) if user.is_superuser => Ok(Superuser(user)),
+            _ => Err(Redirect::to("/")),
+        }
+    }
+}

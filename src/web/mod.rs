@@ -20,10 +20,12 @@ pub fn templates() -> Environment<'static> {
     env
 }
 
-/// `{{ post.created_date|date }}`: show an RFC 3339 timestamp as "16 December 2026".
-fn date_filter(value: String) -> String {
+/// `{{ post.created_date|date }}`: show an RFC 3339 timestamp as "16 December 2026",
+/// or in another format: `{{ post.created_date|date("%d %b %Y") }}` for "16 Dec 2026".
+fn date_filter(value: String, format: Option<String>) -> String {
+    let format = format.as_deref().unwrap_or("%d %B %Y");
     chrono::DateTime::parse_from_rfc3339(&value)
-        .map(|date| date.format("%d %B %Y").to_string())
+        .map(|date| date.format(format).to_string())
         .unwrap_or(value)
 }
 

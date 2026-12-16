@@ -1,3 +1,4 @@
+pub mod admin;
 pub mod auth;
 pub mod blog;
 pub mod contact;
@@ -13,4 +14,5 @@ pub fn router() -> Router<AppState> {
         .merge(blog::router())
         .merge(contact::router())
         .merge(auth::router())
+        .merge(admin::router())
 }

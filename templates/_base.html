@@ -53,6 +53,11 @@
                         <a href="/blog/create">Create</a>
                     </li>
                     {% endif %}
+                    {% if user.is_superuser %}
+                    <li>
+                        <a href="/admin">Admin</a>
+                    </li>
+                    {% endif %}
                     <li>
                         <a href="/auth/logout">Logout</a>
                     </li>
