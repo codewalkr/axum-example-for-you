@@ -1,6 +1,7 @@
 pub mod api;
 pub mod config;
 pub mod db;
+pub mod error;
 pub mod state;
 
 use std::time::Instant;
@@ -27,6 +28,7 @@ struct ApiDoc;
 pub fn app(state: AppState) -> Router {
     let (api_router, openapi) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest(&state.settings.api_v1_str, api::health::router())
+        .nest(&state.settings.api_v1_str, api::blog::router())
         .split_for_parts();
 
     api_router
