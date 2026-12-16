@@ -5,6 +5,7 @@ edition = "2024"
 default-run = "example-for-you"
 
 [dependencies]
+ab_glyph = "0.2.33"
 ammonia = "4.2.6"
 anyhow = "1.0.105"
 axum = { version = "0.8.9", features = ["multipart"] }
@@ -13,8 +14,11 @@ chrono = { version = "0.4.46", features = ["serde"] }
 dotenvy = "0.15.7"
 envy = "0.4.2"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+imageproc = { version = "0.27.0", default-features = false, features = ["text"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "rustls-platform-verifier", "aws-lc-rs", "hostname"] }
 minijinja = { version = "3.1.0", features = ["serde", "json", "urlencode"] }
 pulldown-cmark = "0.13.6"
+rand = "0.10.5"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "uuid", "chrono", "migrate"] }
@@ -31,4 +35,5 @@ validator = { version = "0.21.0", features = ["derive"] }
 
 [dev-dependencies]
 http-body-util = "0.1.5"
+serde_urlencoded = "0.7.1"
 tower = { version = "0.5.3", features = ["util"] }

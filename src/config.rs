@@ -16,6 +16,16 @@ pub struct Settings {
     pub enable_apis: bool,
     pub image_uploads_context_path: String,
     pub image_uploads_file_path: String,
+    pub main_domain: String,
+    pub mail_username: String,
+    pub mail_password: String,
+    pub mail_server: String,
+    pub mail_port: u16,
+    pub mail_starttls: bool,
+    pub mail_from: String,
+    pub mail_from_name: String,
+    pub mail_contact_to: String,
+    pub mail_dev_mode: bool,
 }
 
 impl Default for Settings {
@@ -31,6 +41,16 @@ impl Default for Settings {
             enable_apis: false,
             image_uploads_context_path: "/uploads/".into(),
             image_uploads_file_path: "mnt/uploads/".into(),
+            main_domain: "https://localhost".into(),
+            mail_username: String::new(),
+            mail_password: String::new(),
+            mail_server: "smtp.example.com".into(),
+            mail_port: 587,
+            mail_starttls: true,
+            mail_from: "noreply@exampleforyou.net".into(),
+            mail_from_name: "ExampleForYou Website".into(),
+            mail_contact_to: "hello@exampleforyou.net".into(),
+            mail_dev_mode: true,
         }
     }
 }

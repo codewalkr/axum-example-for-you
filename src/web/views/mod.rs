@@ -1,4 +1,5 @@
 pub mod blog;
+pub mod contact;
 pub mod home;
 
 use axum::Router;
@@ -6,5 +7,8 @@ use axum::Router;
 use crate::state::AppState;
 
 pub fn router() -> Router<AppState> {
-    Router::new().merge(home::router()).merge(blog::router())
+    Router::new()
+        .merge(home::router())
+        .merge(blog::router())
+        .merge(contact::router())
 }

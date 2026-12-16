@@ -1,7 +1,9 @@
 pub mod api;
+pub mod captcha;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod mail;
 pub mod state;
 pub mod web;
 
@@ -39,6 +41,7 @@ pub fn app(state: AppState) -> Router {
 
     let mut router = api_router
         .merge(web::views::router())
+        .merge(captcha::router())
         .nest_service("/static", ServeDir::new("static"))
         .nest_service(
             settings.image_uploads_context_path.trim_end_matches('/'),
